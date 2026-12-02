@@ -1,0 +1,7 @@
+defaultProject: rsr-bi-group-dev-c874
+defaultLocation: europe-west1
+defaultDataset: dataform_eu
+defaultAssertionDataset: dataform_assertions
+dataformCoreVersion: 3.0.0
+vars:
+  dataset_id: "" # Dataset ID
