@@ -1,0 +1,59 @@
+/*
+=====================================================================
+Date Created: Dec, 2026
+Created by: Bhavana
+Jira Story: https://global-jira.randstadservices.com/browse/CPCT-44173
+Business Context: This query acts as the intermediate staging layer for the 
+  ASML RPO requisition pipeline. It deduplicates requisition records to 1 row 
+  per req_id by selecting the first record alphabetically based on city, 
+  providing a clean feed for downstream Candidate Interim and Gold tables.
+Implemented By: IMP team
+=====================================================================
+*/
+
+js {
+  // Safely fetch env from Airflow, or default to 'dev' for manual Dataform testing
+  const env_var = dataform.projectConfig.vars.env || "dev";
+}
+
+config {
+  type: "operations",
+  name: "t_req_interim",
+  description: "ASML Req Interim table deduplicated to 1 row per req_id ordered alphabetically by city.",
+  tags: ["interm_cstm"]
+}
+
+-- Declare environment and dataset variables
+DECLARE query_sql STRING;
+DECLARE gold_ds_name STRING;
+DECLARE slvr_ds_name STRING;
+DECLARE env STRING;
+
+-- Resolve active environment from helper
+SET env = '${env_var}';
+
+-- Dynamically build dataset prefixes based on environment
+IF env = "prd" THEN
+    SET slvr_ds_name = 'slvr_${dataform.projectConfig.vars.dataset_id}';
+    SET gold_ds_name = 'gold_${dataform.projectConfig.vars.dataset_id}';
+ELSE
+    SET slvr_ds_name = env || '_slvr_${dataform.projectConfig.vars.dataset_id}'; 
+    SET gold_ds_name = env || '_gold_${dataform.projectConfig.vars.dataset_id}';
+END IF;
+
+-- Define your raw SQL query using string formatting placeholders (%s)
+SET query_sql = """
+  CREATE OR REPLACE TABLE `%s.t_req_interim` AS
+  SELECT
+    *
+  FROM
+    `%s.t_emea_wd_gcs_rpo_req_dy`
+  QUALIFY
+    ROW_NUMBER() OVER (
+      PARTITION BY req_id
+      ORDER BY city ASC NULLS LAST
+    ) = 1
+""";
+
+EXECUTE IMMEDIATE FORMAT(query_sql, slvr_ds_name, slvr_ds_name);
+
