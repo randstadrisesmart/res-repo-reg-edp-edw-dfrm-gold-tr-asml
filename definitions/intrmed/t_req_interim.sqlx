@@ -42,18 +42,90 @@ ELSE
 END IF;
 
 -- Define your raw SQL query using string formatting placeholders (%s)
-SET query_sql = """
+SET query_sql = r"""
   CREATE OR REPLACE TABLE `%s.t_req_interim` AS
-  SELECT
-    *
-  FROM
-    `%s.t_emea_wd_gcs_rpo_req_dy`
-  QUALIFY
-    ROW_NUMBER() OVER (
-      PARTITION BY req_id
-      ORDER BY city ASC NULLS LAST
-    ) = 1
+    WITH
+    req_base AS (
+        SELECT
+        r.*
+            REPLACE (
+            CAST(REGEXP_EXTRACT(TRIM(job_grade), r'^\d+$') AS INT64) AS job_grade,
+            CAST(
+                EXISTS(
+                SELECT 1
+                FROM UNNEST(SPLIT(r.secondary_recruiter_name, '\n')) AS raw_line
+                JOIN
+                    `%s.v_emea_gsheet_api_rpo_scope_cat_map_dy`
+                    sc4
+                    ON
+                    TRIM(
+                        REGEXP_REPLACE(
+                        raw_line, r'\s*\([0-9]+\)\[[A-Za-z]+\]\s*$', ''))
+                    = sc4.modular_recruiter
+                WHERE
+                    r.secondary_recruiter_name IS NOT NULL
+                    AND TRIM(raw_line) != ''
+                )
+                AS int64) AS has_modular_recruiter),
+        CAST(TRIM(REPLACE(IFNULL(sc2.cc_rp_flag, ''), '|', '')) != '' AS bool) AS cc_rp_flag,
+        CAST(TRIM(IFNULL(sc1.cc_flag, '')) != '' AS bool) AS cc_flag
+        FROM
+        `%s.v_emea_wd_gcs_rpo_req_dy` r
+        LEFT JOIN
+        `%s.v_emea_gsheet_api_rpo_scope_cat_map_dy`
+            sc2
+        ON concat(trim(r.cost_center), '|', trim(r.role_profile)) = sc2.cc_rp_flag
+        LEFT JOIN
+        `%s.v_emea_gsheet_api_rpo_scope_cat_map_dy`
+            sc1
+        ON trim(r.cost_center) = sc1.cc_flag
+    ),
+    scope_change AS (
+    SELECT
+        r.*
+        REPLACE (
+            coalesce(
+            CASE
+                WHEN lower(r.country) = 'netherlands' THEN
+                    CASE
+                    WHEN lower(r.requisition_type) IN ('employee', 'evergreen') AND r.job_grade <= 6 AND (ifnull(cc_flag, FALSE) OR ifnull(cc_rp_flag, FALSE))
+                        THEN 'E2E NL'
+                    WHEN lower(r.requisition_type) IN ('internship', 'evergreen') AND lower(r.role_profile) IN ('intern', 'trainee')
+                        THEN 'Internships NL'
+                    WHEN lower(r.requisition_type) IN ('employee', 'evergreen') AND lower(r.role_profile) IN ('student', 'apprentice')
+                        THEN 'Work Study'
+                    WHEN regexp_replace(lower(r.primary_recruiter), r'\s*\([^)]*\)', '') = 'manya mehrtotra'
+                        THEN 'Gateway'
+                    END
+                WHEN lower(r.country) = 'usa' THEN
+                    CASE
+                    WHEN lower(r.worker_subtype) = 'n7 student non-payroll'
+                        THEN 'internships us'
+                    WHEN r.job_grade <= 6 
+                        THEN 'E2E US'
+                    END
+                END,
+            IF(r.has_modular_recruiter = 1, 'Modular', 'Out of Scope'))
+            AS scope_category
+        )
+    FROM
+        req_base r
+    )
+    SELECT
+    * 
+    REPLACE(
+        CASE
+            WHEN lower(scope_category) = 'out of scope' THEN 'Non-RSR'
+            WHEN lower(scope_category) = 'modular' THEN 'Modular'
+            WHEN scope_category IS NOT NULL THEN 'RSR'
+            ELSE NULL
+        END AS rsr_staffing_entity
+    )
+    FROM
+        scope_change
+    QUALIFY ROW_NUMBER()
+    OVER (PARTITION BY req_id ORDER BY city ASC NULLS LAST) = 1
 """;
 
-EXECUTE IMMEDIATE FORMAT(query_sql, slvr_ds_name, slvr_ds_name);
+EXECUTE IMMEDIATE FORMAT(query_sql, slvr_ds_name, slvr_ds_name, slvr_ds_name, slvr_ds_name, slvr_ds_name);
 
