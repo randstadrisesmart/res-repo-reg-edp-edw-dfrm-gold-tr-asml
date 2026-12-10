@@ -18,7 +18,7 @@ js {
 
 config {
   type: "operations",
-  name: "t_req_interim",
+  name: "requisition interim",
   description: "ASML Req Interim table deduplicated to 1 row per req_id ordered alphabetically by city.",
   tags: ["interm_cstm"]
 }
