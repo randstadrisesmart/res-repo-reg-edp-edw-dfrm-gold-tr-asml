@@ -49,7 +49,6 @@ SET query_sql = r"""
         SELECT
         r.*
             REPLACE (
-            CAST(REGEXP_EXTRACT(TRIM(job_grade), r'^\d+$') AS INT64) AS job_grade,
             CAST(
                 EXISTS(
                 SELECT 1
@@ -67,6 +66,7 @@ SET query_sql = r"""
                     AND TRIM(raw_line) != ''
                 )
                 AS int64) AS has_modular_recruiter),
+        CAST(REGEXP_EXTRACT(TRIM(job_grade), r'^\d+$') AS INT64) AS job_grade_tmp,
         CAST(TRIM(REPLACE(IFNULL(sc2.cc_rp_flag, ''), '|', '')) != '' AS bool) AS cc_rp_flag,
         CAST(TRIM(IFNULL(sc1.cc_flag, '')) != '' AS bool) AS cc_flag
         FROM
@@ -88,7 +88,7 @@ SET query_sql = r"""
             CASE
                 WHEN lower(r.country) = 'netherlands' THEN
                     CASE
-                    WHEN lower(r.requisition_type) IN ('employee', 'evergreen') AND r.job_grade <= 6 AND (ifnull(cc_flag, FALSE) OR ifnull(cc_rp_flag, FALSE))
+                    WHEN lower(r.requisition_type) IN ('employee', 'evergreen') AND r.job_grade_tmp <= 6 AND (ifnull(cc_flag, FALSE) OR ifnull(cc_rp_flag, FALSE))
                         THEN 'E2E NL'
                     WHEN lower(r.requisition_type) IN ('internship', 'evergreen') AND lower(r.role_profile) IN ('intern', 'trainee')
                         THEN 'Internships NL'
@@ -101,7 +101,7 @@ SET query_sql = r"""
                     CASE
                     WHEN lower(r.worker_subtype) = 'n7 student non-payroll'
                         THEN 'internships us'
-                    WHEN r.job_grade <= 6 
+                    WHEN r.job_grade_tmp <= 6 
                         THEN 'E2E US'
                     END
                 END,
