@@ -1,0 +1,51 @@
+/*
+=====================================================================
+Date Created: Dec, 2026
+Created by: Logesh
+Jira Story: https://global-jira.randstadservices.com/browse/CPCT-44173
+Business Context: This query is used for creating masked view of candidate standard
+    table under gold dataset.
+Implemented By: IMP team
+=====================================================================
+*/
+
+js {
+  // Safely fetch env from Airflow, or default to 'dev' for manual Dataform testing
+  const env_var = dataform.projectConfig.vars.env || "dev";
+}
+
+config {
+  type: "operations",
+  name: "candidate stdrv masked",
+  description: "This query is used for creating masked view of candidate standard table under gold datasets",
+  tags: ["masked_stdrv"]
+}
+
+-- Declare environment and dataset variables
+DECLARE query_sql STRING;
+DECLARE gold_ds_name STRING;
+DECLARE slvr_ds_name STRING;
+DECLARE env STRING;
+
+-- Resolve active environment from helper
+SET env = '${env_var}';
+
+-- Dynamically build dataset prefixes based on environment
+IF env = "prd" THEN
+    SET slvr_ds_name = 'slvr_${dataform.projectConfig.vars.dataset_id}';
+    SET gold_ds_name = 'gold_${dataform.projectConfig.vars.dataset_id}';
+ELSE
+    SET slvr_ds_name = env || '_slvr_${dataform.projectConfig.vars.dataset_id}'; 
+    SET gold_ds_name = env || '_gold_${dataform.projectConfig.vars.dataset_id}';
+END IF;
+
+-- Define your raw SQL query using string formatting placeholders (%s)
+SET query_sql = r"""
+  CREATE OR REPLACE TABLE `%s.stdrv_candidate_rpo_wd_eu_asml_masked` AS
+    SELECT * REPLACE (
+          TO_HEX(SHA256(CAST(cand_name AS STRING))) AS cand_name)
+    FROM
+        `%s.stdrv_candidate_rpo_wd_eu_asml`
+""";
+
+EXECUTE IMMEDIATE FORMAT(query_sql, gold_ds_name, gold_ds_name);
