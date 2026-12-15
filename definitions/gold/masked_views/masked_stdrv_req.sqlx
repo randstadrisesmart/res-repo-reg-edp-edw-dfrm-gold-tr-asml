@@ -18,7 +18,7 @@ config {
   type: "operations",
   name: "requisition stdrv masked",
   description: "This query is used for creating masked view of req standard table under gold dataset",
-  tags: ["masked_Stdrv"]
+  tags: ["masked_stdrv"]
 }
 
 -- Declare environment and dataset variables
