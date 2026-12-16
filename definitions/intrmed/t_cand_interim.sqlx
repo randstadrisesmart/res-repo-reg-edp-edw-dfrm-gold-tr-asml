@@ -44,7 +44,7 @@ END IF;
 SET query_sql = r"""
   CREATE OR REPLACE TABLE `%s.t_cand_interim` AS
     SELECT
-      c.* REPLACE (ifnull(r.rsr_staffing_entity, 'RSR') AS rsr_staffing_entity)
+      c.* REPLACE (ifnull(r.rsr_staffing_entity, NULL) AS rsr_staffing_entity)
     FROM `%s.v_emea_wd_gcs_rpo_cand_dy` c
     LEFT JOIN `%s.t_req_interim` r
       ON r.req_id = c.req_id
