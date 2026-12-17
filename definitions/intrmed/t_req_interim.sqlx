@@ -52,20 +52,25 @@ SET query_sql = r"""
             CAST(
                 EXISTS(
                 SELECT 1
-                FROM UNNEST(SPLIT(r.secondary_recruiter_name, '\n')) AS raw_line
-                JOIN
-                    `%s.v_emea_gsheet_api_rpo_scope_cat_map_dy`
-                    sc4
-                    ON
-                    TRIM(
+                FROM UNNEST(
+                    SPLIT(
                         REGEXP_REPLACE(
-                        raw_line, r'\s*\([0-9]+\)\[[A-Za-z]+\]\s*$', ''))
-                    = sc4.modular_recruiter
+                            r.secondary_recruiter_name,
+                            r'(?:\s*\([^)]*\)|\s*\[[^\]]*\])+',
+                            '\n'
+                        ),
+                        '\n'
+                    )
+                ) AS raw_name
+                JOIN
+                    `%s.v_emea_gsheet_api_rpo_scope_cat_map_dy` sc4
+                    ON LOWER(TRIM(raw_name, ' \t\r\n')) = LOWER(TRIM(sc4.modular_recruiter))
                 WHERE
                     r.secondary_recruiter_name IS NOT NULL
-                    AND TRIM(raw_line) != ''
+                    AND TRIM(raw_name, ' \t\r\n') != ''
+                    AND sc4.modular_recruiter IS NOT NULL
                 )
-                AS int64) AS has_modular_recruiter),
+                AS INT64) AS has_modular_recruiter),
         CAST(REGEXP_EXTRACT(TRIM(job_grade), r'^\d+$') AS INT64) AS job_grade_tmp,
         CAST(TRIM(REPLACE(IFNULL(sc2.cc_rp_flag, ''), '|', '')) != '' AS bool) AS cc_rp_flag,
         CAST(TRIM(IFNULL(sc1.cc_flag, '')) != '' AS bool) AS cc_flag
@@ -92,10 +97,16 @@ SET query_sql = r"""
                         THEN 'E2E NL'
                     WHEN lower(r.requisition_type) IN ('internship', 'evergreen') AND lower(r.role_profile) IN ('intern', 'trainee')
                         THEN 'Internships NL'
-                    WHEN lower(r.requisition_type) IN ('employee', 'evergreen') AND lower(r.role_profile) IN ('student', 'apprentice')
+                    WHEN lower(r.requisition_type) IN ('internship', 'evergreen') AND lower(r.role_profile) IN ('student', 'apprentice')
                         THEN 'Work Study'
-                    WHEN regexp_replace(lower(r.primary_recruiter), r'\s*\([^)]*\)', '') = 'manya mehrtotra'
+                    WHEN TRIM(REGEXP_REPLACE(LOWER(r.primary_recruiter), r'(?:\s*\([^)]*\)|\s*\[[^\]]*\])+', '')) IN (
+                        SELECT LOWER(TRIM(gateway_recruiter))
+                        FROM `%s.v_emea_gsheet_api_rpo_scope_cat_map_dy`
+                        WHERE gateway_recruiter IS NOT NULL
+                        AND TRIM(gateway_recruiter) != ''
+                    )
                         THEN 'Gateway'
+
                     END
                 WHEN lower(r.country) = 'usa' THEN
                     CASE
@@ -127,5 +138,4 @@ SET query_sql = r"""
     OVER (PARTITION BY req_id ORDER BY city ASC NULLS LAST) = 1
 """;
 
-EXECUTE IMMEDIATE FORMAT(query_sql, slvr_ds_name, slvr_ds_name, slvr_ds_name, slvr_ds_name, slvr_ds_name);
-
+EXECUTE IMMEDIATE FORMAT(query_sql, slvr_ds_name, slvr_ds_name, slvr_ds_name, slvr_ds_name, slvr_ds_name, slvr_ds_name);
